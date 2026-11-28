@@ -47,7 +47,7 @@ Structural checks are advisory. `--structure` requests structural diagnostics, i
 
 Review cycles, reachability between matched existing units, effective declarations, and evidence coverage. A lower PC alone does not show improvement. Lost evidence or uncertain identity must not become a removed finding. Structural results use compact `status` and `reason` codes and a `review` flag.
 
-Check paths in `coverage_uncertain` when the reports cannot match individual source regions.
+Check paths in `coverage_uncertain` when the reports cannot match individual source regions. If a parse error changes byte offsets, inspect the source diff to see whether the edit moved the same error. New or wider error ranges can indicate lost coverage.
 
 The comparator prints compact totals and file changes: exit **0** passes the MI gate, **1** rejects red edited files, **2** means incomplete analysis. A pass still requires reviewing growth. Compare full repository NLOC and summed function CC/CogC, affected files, and function hotspots. Reduce avoidable duplication and nesting; justify necessary growth against the requested behavior. Do not impose zero growth: extracting helpers adds baseline CC. Never hide a hotspot behind an average MI, minified lines, or reduced scan coverage.
 
