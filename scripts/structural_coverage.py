@@ -1,33 +1,73 @@
 """Compare source coverage without claiming improvement from lost evidence."""
 
-from collections import Counter
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 
-def coverage_loss(before: dict[str, object], after: dict[str, object]) -> list[str]:
-    """Report lost context evidence. Explicit candidate deletions are permitted."""
-    previous = {(item['path'], item['language'], item.get('context')): item for item in before['coverage']}
-    current = {(item['path'], item['language'], item.get('context')): item for item in after['coverage']}
-    removed = set(after.get('removed_paths', []))
-    lost = []
-    for key, old in previous.items():
-        if key[0] in removed:
-            continue
-        new = current.get(key)
-        if reduced(old, new):
-            lost.append(key[0])
-    previous_uncertain, current_uncertain = uncertain(before), uncertain(after)
-    lost.extend(path for path, count in current_uncertain.items() if count > previous_uncertain[path])
-    old_resolved = support(before, 'resolved')
-    lost.extend(key[0] for key in (old_resolved & support(after, 'external')) - support(after, 'resolved'))
-    return sorted(set(lost))
 
-def reduced(old: dict[str, object], new: dict[str, object] | None) -> bool:
-    """Detect missing contexts, lower coverage states, and new limits."""
-    if new is None:
-        return True
+@dataclass(frozen=True)
+class CoverageRow:
+    """Store the coverage levels and limitations of one source region."""
+
+    status: int
+    effective: int
+    limitations: frozenset[str]
+
+    def change_to(self, after: CoverageRow) -> str:
+        """Report a loss if either coverage level falls or a new limitation appears."""
+        if (after.status < self.status or after.effective < self.effective
+                or after.limitations - self.limitations):
+            return 'lost'
+        return 'same'
+
+
+type CoverageKey = tuple[str, str, str | int | None]
+
+
+def coverage_groups(rows: list[dict[str, object]]) -> dict[CoverageKey, Counter[CoverageRow]]:
+    """Count every row per file, language, and optional context identifier."""
     rank = {'complete': 2, 'partial': 1, 'unavailable': 0, 'inapplicable': 0}
-    return (rank[new['status']] < rank[old['status']]
-            or rank[new.get('effective', new['status'])] < rank[old.get('effective', old['status'])]
-            or bool(set(new['limitations']) - set(old['limitations'])))
+    groups: defaultdict[CoverageKey, Counter[CoverageRow]] = defaultdict(Counter)
+    for item in rows:
+        key = item['path'], item['language'], item.get('context')
+        status = item['status']
+        row = CoverageRow(rank[status], rank[item.get('effective', status)], frozenset(item['limitations']))
+        groups[key][row] += 1
+    return groups
+
+
+def group_change(before: Counter[CoverageRow], after: Counter[CoverageRow]) -> str:
+    """Match identical rows first. Flag anonymous rows whose matches are uncertain."""
+    previous, current = before - after, after - before
+    required = previous.total()
+    if required > current.total():
+        return 'lost'
+    result = 'same'
+    for old, count in previous.items():
+        available = sum(total for new, total in current.items() if old.change_to(new) == 'same')
+        if available < count:
+            return 'lost'
+        # Distinct old rows can compete for the same remaining matches.
+        if available < required:
+            result = 'uncertain'
+    return result
+
+
+def coverage_changes(before: dict[str, object], after: dict[str, object]) -> tuple[list[str], list[str]]:
+    """Return paths with lost or uncertain coverage. Exclude explicit candidate deletions."""
+    previous, current = coverage_groups(before['coverage']), coverage_groups(after['coverage'])
+    removed = set(after.get('removed_paths', []))
+    paths: dict[str, set[str]] = {'lost': set(), 'uncertain': set()}
+    for key, rows in previous.items():
+        if key[0] not in removed:
+            change = group_change(rows, current.get(key, Counter()))
+            if change in paths:
+                paths[change].add(key[0])
+    lost = paths['lost']
+    previous_uncertain, current_uncertain = uncertain(before), uncertain(after)
+    lost.update(path for path, count in current_uncertain.items() if count > previous_uncertain[path])
+    old_resolved = support(before, 'resolved')
+    lost.update(key[0] for key in (old_resolved & support(after, 'external')) - support(after, 'resolved'))
+    return sorted(lost), sorted(paths['uncertain'] - lost)
 
 def uncertain(state: dict[str, object]) -> Counter[str]:
     """Count unresolved source evidence so lost resolution cannot show improvement."""
