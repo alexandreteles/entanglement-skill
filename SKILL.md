@@ -47,6 +47,8 @@ Structural checks are advisory. `--structure` requests structural diagnostics, i
 
 Review cycles, reachability between matched existing units, effective declarations, and evidence coverage. A lower PC alone does not show improvement. Lost evidence or uncertain identity must not become a removed finding. Structural results use compact `status` and `reason` codes and a `review` flag.
 
+Check paths in `coverage_uncertain` when the reports cannot match individual source regions.
+
 The comparator prints compact totals and file changes: exit **0** passes the MI gate, **1** rejects red edited files, **2** means incomplete analysis. A pass still requires reviewing growth. Compare full repository NLOC and summed function CC/CogC, affected files, and function hotspots. Reduce avoidable duplication and nesting; justify necessary growth against the requested behavior. Do not impose zero growth: extracting helpers adds baseline CC. Never hide a hotspot behind an average MI, minified lines, or reduced scan coverage.
 
 **Hard gate:** every added or modified supported task file must have unrounded file MI **>=10**, never `red_low`. Split or rework a red file and rerun; an existing red baseline does not excuse leaving that edited file red. Aim for green (**>=20**); yellow deserves scrutiny. Function scores diagnose issues but cannot override red file MI. Report untouched baseline red debt without expanding the task. If the required rework cannot fit the authorized scope, report the gate as blocked rather than claiming completion.

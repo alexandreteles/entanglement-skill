@@ -150,6 +150,24 @@ class StructuralCliTests(unittest.TestCase):
         self.assertTrue(summary['structure']['review'])
         self.assertEqual(summary['structure']['graphs'][0]['reach_added'], [['module:a', 'module:b']])
 
+    def test_repeated_coverage_rows_preserve_each_region(self) -> None:
+        """Detect a missing or degraded C# region and accept reordered rows."""
+        complete = {'path': 'Card.razor', 'language': 'source.cs', 'status': 'complete', 'limitations': []}
+        partial = dict(complete, status='partial')
+        before, after = self.report('before'), self.report('after')
+        for old, new, lost in (
+            ([complete, complete], [partial, complete], ['Card.razor']),
+            ([complete, complete], [complete], ['Card.razor']),
+            ([partial, complete], [complete, partial], []),
+            ([partial], [partial, complete], []),
+        ):
+            with self.subTest(old=old, new=new):
+                self.attach(before, dict(state(), coverage=old))
+                self.attach(after, dict(state(), coverage=new))
+                result = self.compare(before, after)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)['structure']['coverage_lost'], lost)
+
     def test_invalid_index_forms_are_advisory_without_a_review_flag(self) -> None:
         """Reject bad structural endpoints while preserving both MI outcomes."""
         for score, expected in ((50.0, 0), (9.999, 1)):
