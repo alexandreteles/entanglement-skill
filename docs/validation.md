@@ -100,3 +100,17 @@ For Entanglement source verification, run `cargo test --locked --target-dir
 candidate output to materialized after-state reports. Raw JSON comparison
 requires equivalent logical roots; the bundled comparator supports distinct
 roots for metric comparisons.
+
+## Project inputs in Entanglement 1.1.0
+
+The Linux x86-64 release measured two project changes with `nloc,cc,cogc,mi,structure`.
+In each case, a directory `candidate` and a fresh `repo` scan after the edit produced
+identical file reports, coverage, relationships, graphs, and effective declarations.
+All source files kept their original hashes.
+
+- Two source files included `api.h`. Changing their compiler flags from `-x c++` to
+  `-x c` in `compile_commands.json` changed the reported header language from
+  `cpp` to `c`. Both reports gave `includers` as the reason for the language selection.
+- Including `Card.razor` in the `.csproj` changed the call to `Extra()` from
+  `unresolved` to `exact`. The method was in `Card.razor.cs`. The file inventory
+  listed the component once. Structural coverage listed three C# regions in that component.

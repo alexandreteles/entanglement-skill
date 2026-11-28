@@ -1,6 +1,6 @@
 ---
 name: entanglement
-description: Use the installed Entanglement CLI during code changes to compare repository size, complexity, and structural dependencies against a baseline and enforce file maintainability. Applies to Rust, Python, Go, PHP 8.2–8.5, Kotlin, TypeScript/TSX, JavaScript, React, Astro, Svelte, Angular templates, HTML, and CSS.
+description: Use the installed Entanglement CLI during code changes to compare repository size, complexity, and structural dependencies against a baseline and enforce file maintainability. Applies to C, C++, C#, Razor, Rust, Python, Go, PHP 8.2–8.5, Kotlin, TypeScript/TSX, JavaScript, React, Astro, Svelte, Angular templates, HTML, and CSS.
 ---
 
 # Entanglement
@@ -22,7 +22,12 @@ metrics=nloc,cc,cogc,mi,structure
 
 If the help omits `structure`, try a current release or a verified project build before taking the baseline. If only the older CLI is available, set `metrics=nloc,cc,cogc,mi` and report the missing structural analysis.
 
-Measure the working tree, including existing user changes.
+For C, C++, C#, and Razor, use Entanglement 1.1.0 or later, or a verified build with support for the required language.
+
+- For C and C++, the CLI finds `compile_commands.json` in the project or its `build` directory. For another location, pass `--compile-commands PATH` to each measurement. Use the same build settings unless the task changes them. For a shared `.h` or `.inc` file, read `language` and `language_selection` in the file report.
+- For C# and Razor, run `repo` or `candidate` on the project directory when changing a `.csproj`, `Directory.Build.props`, `Directory.Build.targets`, or a component and its `.razor.cs` file. Project settings can change references in files with the same source hash. The CLI counts each physical source file once. See the [C# and Razor guide](https://github.com/alexandreteles/entanglement/blob/main/docs/csharp.md).
+
+Measure the working tree, including existing user changes. Check that the baseline lists the expected source files.
 
 ```sh
 "$metrics_cli" repo "$repo" --metrics "$metrics" --format json > "$metrics_dir/baseline.json"
