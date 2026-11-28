@@ -168,6 +168,26 @@ class StructuralCliTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)['structure']['coverage_lost'], lost)
 
+    def test_parse_error_offsets_preserve_the_mi_gate(self) -> None:
+        """Separate possible moves from new or wider errors and suppress uncertain removals."""
+        path = 'Page.cs'
+        row = {'path': path, 'language': 'source.cs', 'status': 'partial',
+               'limitations': ['parse_error', 'parse_error:10..12']}
+        before, after = self.report('before'), self.report('after', score=9)
+        self.attach(before, dict(state(True, True), coverage=[row]))
+        for ranges, lost, uncertain in (
+            (['parse_error:20..22'], [], [path]),
+            (['parse_error:10..15'], [path], []),
+            (['parse_error:10..12', 'parse_error:20..22'], [path], []),
+        ):
+            with self.subTest(ranges=ranges):
+                self.attach(after, dict(state(), coverage=[dict(row, limitations=['parse_error', *ranges])]))
+                result = self.compare(before, after)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                review = json.loads(result.stdout)['structure']
+                self.assertEqual((review['coverage_lost'], review['coverage_uncertain']), (lost, uncertain))
+                self.assertIsNone(review['graphs'][0]['cycles_removed'])
+
     def test_invalid_index_forms_are_advisory_without_a_review_flag(self) -> None:
         """Reject bad structural endpoints while preserving both MI outcomes."""
         for score, expected in ((50.0, 0), (9.999, 1)):

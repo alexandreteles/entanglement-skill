@@ -2,6 +2,10 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+import re
+
+
+PARSE_RANGE = re.compile(r'parse_error:([0-9]+)\.\.([0-9]+)')
 
 
 @dataclass(frozen=True)
@@ -11,13 +15,25 @@ class CoverageRow:
     status: int
     effective: int
     limitations: frozenset[str]
+    error_ranges: frozenset[tuple[int, int]]
+
+    @property
+    def error_widths(self) -> list[int]:
+        """Order error widths from largest to smallest for comparison across edits."""
+        return sorted((end - start for start, end in self.error_ranges), reverse=True)
 
     def change_to(self, after: CoverageRow) -> str:
-        """Report a loss if either coverage level falls or a new limitation appears."""
+        """Distinguish lost coverage from errors whose source location may have moved."""
         if (after.status < self.status or after.effective < self.effective
                 or after.limitations - self.limitations):
             return 'lost'
-        return 'same'
+        if after.error_ranges <= self.error_ranges:
+            return 'same'
+        if len(after.error_ranges) > len(self.error_ranges) or any(
+            new > old for new, old in zip(after.error_widths, self.error_widths)
+        ):
+            return 'lost'
+        return 'uncertain'
 
 
 type CoverageKey = tuple[str, str, str | int | None]
@@ -30,7 +46,13 @@ def coverage_groups(rows: list[dict[str, object]]) -> dict[CoverageKey, Counter[
     for item in rows:
         key = item['path'], item['language'], item.get('context')
         status = item['status']
-        row = CoverageRow(rank[status], rank[item.get('effective', status)], frozenset(item['limitations']))
+        limitations = frozenset(item['limitations'])
+        errors = {code: (int(match[1]), int(match[2])) for code in limitations
+                  if (match := PARSE_RANGE.fullmatch(code))}
+        if any(end < start for start, end in errors.values()):
+            raise ValueError('invalid parse error range')
+        row = CoverageRow(rank[status], rank[item.get('effective', status)],
+                          limitations.difference(errors), frozenset(errors.values()))
         groups[key][row] += 1
     return groups
 
@@ -43,11 +65,13 @@ def group_change(before: Counter[CoverageRow], after: Counter[CoverageRow]) -> s
         return 'lost'
     result = 'same'
     for old, count in previous.items():
-        available = sum(total for new, total in current.items() if old.change_to(new) == 'same')
-        if available < count:
+        matches: Counter[str] = Counter()
+        for new, total in current.items():
+            matches[old.change_to(new)] += total
+        if matches['same'] + matches['uncertain'] < count:
             return 'lost'
         # Distinct old rows can compete for the same remaining matches.
-        if available < required:
+        if matches['same'] < required:
             result = 'uncertain'
     return result
 
