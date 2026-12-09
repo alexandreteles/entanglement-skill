@@ -27,6 +27,14 @@ For C, C++, C#, and Razor, use Entanglement 1.1.0 or later, or a verified build 
 - For C and C++, the CLI finds `compile_commands.json` in the project or its `build` directory. For another location, pass `--compile-commands PATH` to each measurement. Use the same build settings unless the task changes them. For a shared `.h` or `.inc` file, read `language` and `language_selection` in the file report.
 - For C# and Razor, run `repo` or `candidate` on the project directory when changing a `.csproj`, `Directory.Build.props`, `Directory.Build.targets`, or a component and its `.razor.cs` file. Project settings can change references in files with the same source hash. The CLI counts each physical source file once. See the [C# and Razor guide](https://github.com/alexandreteles/entanglement/blob/main/docs/csharp.md).
 
+On large repositories or memory-constrained machines (such as 8 GB RAM):
+
+- Request only needed metrics; avoid `--metrics all`, and pass `--halstead-tokens` only for single-file or small-scope Halstead token inspection.
+- Run `entanglement` and `compare.py` one at a time, use a disk-backed `metrics_dir` rather than RAM-backed `/tmp`, and remove `$metrics_dir` when finished.
+- Prefer `file` or `patch` for local iteration and fresh `repo` snapshots over `candidate` (which holds before and after repository states in memory together).
+- If a full-repository run or `compare.py --structure` exceeds available memory, keep `structure` enabled and scope both baseline and after `repo` runs (and `--before-root`/`--after-root`) to the affected module or subdirectory; measure any edited files outside it with `file`, enforce the same MI gate, and report the narrowed scope as a coverage limitation.
+- Drop `structure` (`metrics=nloc,cc,cogc,mi`) on both baseline and after reports only if even the scoped directory exceeds available memory, and report the omitted structural review.
+
 Measure the working tree, including existing user changes. Check that the baseline lists the expected source files.
 
 ```sh
